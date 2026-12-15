@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-iso3166-bwa
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.bwamarketentrycompliance.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-iso3166-bwa")
+  (:iri-base "https://itonami.cloud/ns/bwa-market-entry-compliance#")
+
+  (class :bwa-market-entry-compliance/ProcurementRegistration
+    (:extends [:kotoba/Resource])
+    (:implements [:bwa-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :bwa-market-entry-compliance/entityId)
+    (:required [:bwa-market-entry-compliance/entityId :bwa-market-entry-compliance/registrationNumber :bwa-market-entry-compliance/registrationStatus :bwa-market-entry-compliance/registrationDate :bwa-market-entry-compliance/expiryDate :bwa-market-entry-compliance/isRenewalEligible])
+    (:invariant "A ProcurementRegistration must have a non-null registrationNumber and registrationStatus must be one of pending, active, suspended, or expir")
+    (:meaning "governed-entity"))
+
+  (class :bwa-market-entry-compliance/TaxFilingRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:bwa-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :bwa-market-entry-compliance/entityId)
+    (:required [:bwa-market-entry-compliance/entityId :bwa-market-entry-compliance/taxReferenceNumber :bwa-market-entry-compliance/filingPeriod :bwa-market-entry-compliance/amountDue :bwa-market-entry-compliance/isPaid :bwa-market-entry-compliance/lastFilingDate])
+    (:invariant "A MarketEntryPhase with requiresApproval=true must not have a non-null completedAt until a ComplianceGovernorDecision with outcome=request-a")
+    (:meaning "pipeline-state"))
+
+  (class :bwa-market-entry-compliance/CitizenReservationRule
+    (:extends [:kotoba/Resource])
+    (:implements [:bwa-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :bwa-market-entry-compliance/entityId)
+    (:required [:bwa-market-entry-compliance/entityId :bwa-market-entry-compliance/ruleCode :bwa-market-entry-compliance/ruleDescription :bwa-market-entry-compliance/appliesToSector :bwa-market-entry-compliance/isMandatory :bwa-market-entry-compliance/effectiveDate])
+    (:invariant "A ComplianceGovernorDecision must have a riskScore between 0.0 and 1.0 inclusive, and decisionOutcome must be one of commit, hold, or reques")
+    (:meaning "governor-verdict"))
+
+  (class :bwa-market-entry-compliance/MarketEntryPhase
+    (:extends [:kotoba/Resource])
+    (:implements [:bwa-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :bwa-market-entry-compliance/entityId)
+    (:required [:bwa-market-entry-compliance/entityId :bwa-market-entry-compliance/phaseName :bwa-market-entry-compliance/phaseStatus :bwa-market-entry-compliance/startedAt :bwa-market-entry-compliance/completedAt :bwa-market-entry-compliance/requiresApproval])
+    (:invariant "An AuditLedgerEntry with isImmutable=true must not have its payloadHash modified; entrySequence values must be strictly monotonically increa")
+    (:meaning "immutable-record"))
+
+  (class :bwa-market-entry-compliance/ComplianceGovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:bwa-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :bwa-market-entry-compliance/entityId)
+    (:required [:bwa-market-entry-compliance/entityId :bwa-market-entry-compliance/decisionId :bwa-market-entry-compliance/decisionOutcome :bwa-market-entry-compliance/rationale :bwa-market-entry-compliance/riskScore :bwa-market-entry-compliance/decidedAt])
+    (:invariant "A CitizenReservationRule with isMandatory=true must have an effectiveDate that is not null and must be earlier than or equal to any MarketEn")
+    (:meaning "constraint-rule"))
+
+  (class :bwa-market-entry-compliance/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:bwa-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :bwa-market-entry-compliance/entityId)
+    (:required [:bwa-market-entry-compliance/entityId :bwa-market-entry-compliance/entrySequence :bwa-market-entry-compliance/eventType :bwa-market-entry-compliance/payloadHash :bwa-market-entry-compliance/occurredAt :bwa-market-entry-compliance/isImmutable])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable append-only entry in the Datomic-backed audit ledger recording every state transition, filing, and decision in the market-entry pipeline."))
+
+  (relation :bwa-market-entry-compliance/governorDecisionForRegistration
+    (:from :bwa-market-entry-compliance/ComplianceGovernorDecision)
+    (:to :bwa-market-entry-compliance/ProcurementRegistration)
+    (:foreign-key :bwa-market-entry-compliance/entityId))
+
+  (relation :bwa-market-entry-compliance/phaseBelongsToRegistration
+    (:from :bwa-market-entry-compliance/MarketEntryPhase)
+    (:to :bwa-market-entry-compliance/ProcurementRegistration)
+    (:foreign-key :bwa-market-entry-compliance/entityId))
+
+  (relation :bwa-market-entry-compliance/taxFilingForRegistration
+    (:from :bwa-market-entry-compliance/TaxFilingRecord)
+    (:to :bwa-market-entry-compliance/ProcurementRegistration)
+    (:foreign-key :bwa-market-entry-compliance/entityId))
+
+  (relation :bwa-market-entry-compliance/reservationAppliesToPhase
+    (:from :bwa-market-entry-compliance/CitizenReservationRule)
+    (:to :bwa-market-entry-compliance/MarketEntryPhase)
+    (:foreign-key :bwa-market-entry-compliance/entityId))
+
+  (relation :bwa-market-entry-compliance/auditEntryForDecision
+    (:from :bwa-market-entry-compliance/AuditLedgerEntry)
+    (:to :bwa-market-entry-compliance/ComplianceGovernorDecision)
+    (:foreign-key :bwa-market-entry-compliance/entityId))
+
+  (action :bwa-market-entry-compliance/file-ppra-registration
+    (:target :bwa-market-entry-compliance/ProcurementRegistration)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Initiates a new PPRA procurement registration for the operator entity, triggering the intake phase of the MarketEntry-LLM pipeline."))
+
+  (action :bwa-market-entry-compliance/submit-tax-filing
+    (:target :bwa-market-entry-compliance/TaxFilingRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submits a tax filing to BURA and records the filing period, amount due, and submission timestamp."))
+
+  (action :bwa-market-entry-compliance/governor-review-decision
+    (:target :bwa-market-entry-compliance/ComplianceGovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Triggers the Market-Entry Compliance Governor actor to evaluate a registration or filing and produce a commit, hold, or request-approval decision."))
+
+  (action :bwa-market-entry-compliance/advance-market-entry-phase
+    (:target :bwa-market-entry-compliance/MarketEntryPhase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Transitions the operator's market-entry pipeline to the next phase, respecting interrupt-before approval gates."))
+
+  (action :bwa-market-entry-compliance/append-audit-ledger-entry
+    (:target :bwa-market-entry-compliance/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends a new immutable entry to the Datomic-backed audit ledger, capturing state transitions and decisions."))
+
+)
